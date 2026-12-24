@@ -24,6 +24,14 @@ from pyfcm.errors import (
 # Migration to v1 - https://firebase.google.com/docs/cloud-messaging/migrate-v1
 
 
+def _single_line_error_text(text):
+    """Return an error body as one line so log explorers keep it as one entry."""
+    try:
+        return json.dumps(json.loads(text), separators=(",", ":"))
+    except (TypeError, ValueError):
+        return " ".join(text.split())
+
+
 class BaseAPI(object):
     FCM_END_POINT_BASE = "https://fcm.googleapis.com/v1/projects"
 
@@ -265,7 +273,7 @@ class BaseAPI(object):
                 "There was an error authenticating the sender account"
             )
         elif response.status_code == 400:
-            raise InvalidDataError(response.text)
+            raise InvalidDataError(_single_line_error_text(response.text))
         elif response.status_code == 403:
             raise FCMSenderIdMismatchError(
                 "The authenticated sender ID is different from the sender ID for the registration token."
