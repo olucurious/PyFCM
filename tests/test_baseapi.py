@@ -1,6 +1,10 @@
 import json
 import time
 
+import pytest
+
+from pyfcm.errors import InvalidDataError
+
 
 def test_json_dumps(base_api):
     json_string = base_api.json_dumps([{"test": "Test"}, {"test2": "Test2"}])
@@ -126,3 +130,38 @@ def test_send_request_access_token_expired_retry(base_api, mocker):
     assert mock_session.post.call_count == 2
     assert base_api.thread_local.token_expiry == 0
     assert result == success_response
+
+
+def test_parse_response_400_compacts_pretty_json(base_api, mocker):
+    body = {
+        "error": {
+            "code": 400,
+            "message": "The registration token is not a valid FCM registration token",
+            "status": "INVALID_ARGUMENT",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                    "errorCode": "INVALID_ARGUMENT",
+                }
+            ],
+        }
+    }
+    response = mocker.Mock(status_code=400, text=json.dumps(body, indent=2))
+
+    with pytest.raises(InvalidDataError) as exc_info:
+        base_api.parse_response(response)
+
+    message = str(exc_info.value)
+    assert "\n" not in message
+    assert json.loads(message) == body
+
+
+def test_parse_response_400_compacts_plain_multiline_text(base_api, mocker):
+    response = mocker.Mock(
+        status_code=400, text="first line\n  second line\r\nthird line"
+    )
+
+    with pytest.raises(InvalidDataError) as exc_info:
+        base_api.parse_response(response)
+
+    assert str(exc_info.value) == "first line second line third line"
